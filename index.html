@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>多工地進度紀錄</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            safetyOrange: '#EA580C',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html, body {
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    textarea.auto-expand {
+      overflow-y: hidden;
+      resize: none;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-preview-modal, #print-preview-modal * {
+        visibility: visible;
+      }
+      #print-preview-modal {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        background: white !important;
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-page-break {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-200 text-slate-800 font-sans antialiased selection:bg-orange-200 selection:text-slate-900">
+
+  <!-- 手機版主容器 -->
+  <div id="app-shell" class="max-w-md mx-auto min-h-screen bg-slate-100 shadow-2xl flex flex-col relative pb-20">
+
+    <!-- ==================== 頂部標題列與工地切換列 ==================== -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+      <!-- 第一列：標題、管理工地、今天 -->
+      <div class="px-4 py-3 flex items-center justify-between gap-2 border-b border-slate-800">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2.5 h-6 rounded-full bg-[#EA580C] shrink-0"></span>
+          <h1 class="text-base font-bold tracking-tight truncate">多工地進度紀錄</h1>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-manage-sites" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+            <span>管理工地</span>
+          </button>
+
+          <button id="btn-jump-today" type="button" class="bg-[#EA580C] hover:bg-orange-700 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span>今天</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 第二列：橫向可滑動工地切換列 -->
+      <div class="px-3 py-2.5 bg-slate-800/95 flex items-center gap-2">
+        <div id="site-switcher-list" class="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+          <!-- 由 JS 動態產生工地標籤 -->
+        </div>
+        <button id="btn-quick-add-site" type="button" class="shrink-0 bg-slate-700 hover:bg-slate-600 active:scale-95 text-orange-300 border border-slate-600 text-xs font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+          <span>＋ 新增工地</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 主內容區 ==================== -->
+    <main class="flex-1 p-3.5 space-y-4">
+
+      <!-- ================================================== -->
+      <!-- 分頁 1：今日紀錄 (Daily Log)                        -->
+      <!-- ================================================== -->
+      <section id="tab-daily" class="space-y-4">
+
+        <!-- 日期切換與可展開月曆卡片 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-2.5 flex items-center justify-between gap-2 bg-slate-50 border-b border-slate-100">
+            <button id="btn-prev-day" type="button" aria-label="前一天" class="w-11 h-11 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 active:scale-95 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            <button id="btn-toggle-calendar" type="button" class="flex-1 py-1.5 px-3 rounded-xl hover:bg-slate-200/60 active:bg-slate-200 transition flex items-center justify-center gap-2">
+              <div class="text-center">
+                <div id="current-date-label" class="text-base font-bold text-slate-900 leading-tight">2026年12月23日 (三)</div>
+                <div id="current-date-sub" class="text-xs text-[#EA580C] font-semibold mt-0.5">點擊展開月曆</div>
+              </div>
+              <svg id="calendar-chevron" class="w-4 h-4 text-slate-500 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <button id="btn-next-day" type="button" aria-label="後一天" class="w-11 h-11 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 active:scale-95 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- 展開式月曆 -->
+          <div id="calendar-panel" class="hidden p-3 bg-white border-t border-slate-100">
+            <div class="flex items-center justify-between mb-3 px-1">
+              <button id="btn-prev-month" type="button" class="p-2 rounded-lg hover:bg-slate-100 active:bg-slate-200 text-slate-600">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <div id="calendar-month-title" class="text-sm font-bold text-slate-800">2026年 12月</div>
+              <button id="btn-next-month" type="button" class="p-2 rounded-lg hover:bg-slate-100 active:bg-slate-200 text-slate-600">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-7 text-center text-xs font-semibold text-slate-400 mb-1.5">
+              <div class="text-red-400">日</div>
+              <div>一</div>
+              <div>二</div>
+              <div>三</div>
+              <div>四</div>
+              <div>五</div>
+              <div class="text-blue-400">六</div>
+            </div>
+
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1">
+              <!-- 由 JS 動態產生 -->
+            </div>
+
+            <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-center gap-4 text-[11px] text-slate-500">
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#EA580C] inline-block"></span> 有文字紀錄</span>
+              <span class="flex items-center gap-1">
+                <svg class="w-3 h-3 text-blue-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 5a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1.586a1 1 0 01-.707-.293l-1.121-1.121A2 2 0 0011.172 3H8.828a2 2 0 00-1.414.586L6.293 4.707A1 1 0 015.586 5H4zm6 9a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg>
+                有現場照片
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 每日進度編輯卡片 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <!-- 目前工地標示與儲存狀態 -->
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-xs font-bold shrink-0">工地</span>
+              <h2 id="active-site-heading" class="text-sm font-bold text-slate-900 truncate">預設工地</h2>
+            </div>
+            <span id="save-status-badge" class="shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 transition">
+              已自動儲存
+            </span>
+          </div>
+
+          <!-- 地點／施工位置輸入區（最顯眼位置） -->
+          <div class="bg-orange-50/70 border border-orange-200/80 rounded-xl p-3 space-y-2">
+            <label for="input-location" class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+              <svg class="w-4 h-4 text-[#EA580C] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>工地地點／施工位置</span>
+            </label>
+            <input id="input-location" type="text" placeholder="輸入地址、樓層或區域（例如：A棟3樓東側、金城鎮XX路）" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-[#EA580C] transition" />
+
+            <!-- 快捷帶入：工地預設地址 & 最近輸入地點 -->
+            <div id="location-quick-chips" class="flex flex-wrap gap-1.5 pt-0.5">
+              <!-- 由 JS 動態產生 -->
+            </div>
+          </div>
+
+          <!-- 天氣快選（5 種） -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1.5">當日天氣</label>
+            <div id="weather-selector" class="grid grid-cols-5 gap-1.5">
+              <button type="button" data-weather="晴" class="weather-btn py-2 px-1 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95">
+                <span class="text-base leading-none">☀️</span>
+                <span>晴</span>
+              </button>
+              <button type="button" data-weather="多雲" class="weather-btn py-2 px-1 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95">
+                <span class="text-base leading-none">⛅</span>
+                <span>多雲</span>
+              </button>
+              <button type="button" data-weather="陰" class="weather-btn py-2 px-1 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95">
+                <span class="text-base leading-none">☁️</span>
+                <span>陰</span>
+              </button>
+              <button type="button" data-weather="陣雨" class="weather-btn py-2 px-1 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95">
+                <span class="text-base leading-none">🌦️</span>
+                <span>陣雨</span>
+              </button>
+              <button type="button" data-weather="大雨" class="weather-btn py-2 px-1 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95">
+                <span class="text-base leading-none">🌧️</span>
+                <span>大雨</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 工項標題 -->
+          <div>
+            <label for="input-title" class="block text-xs font-semibold text-slate-500 mb-1.5">今日重點／工項標題</label>
+            <input id="input-title" type="text" placeholder="例如：2F 模板組立、鋼筋查驗、水電配管" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-[#EA580C] focus:bg-white transition" />
+          </div>
+
+          <!-- 快捷插入段落 -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1.5">快捷插入常用段落</label>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-template="【施工項目】" class="template-btn text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 hover:text-[#EA580C] text-slate-700 border border-slate-200 active:scale-95 transition">+ 【施工項目】</button>
+              <button type="button" data-template="【出工／機具】" class="template-btn text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 hover:text-[#EA580C] text-slate-700 border border-slate-200 active:scale-95 transition">+ 【出工／機具】</button>
+              <button type="button" data-template="【材料進場】" class="template-btn text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 hover:text-[#EA580C] text-slate-700 border border-slate-200 active:scale-95 transition">+ 【材料進場】</button>
+              <button type="button" data-template="【異常／待辦】" class="template-btn text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 hover:text-[#EA580C] text-slate-700 border border-slate-200 active:scale-95 transition">+ 【異常／待辦】</button>
+            </div>
+          </div>
+
+          <!-- 詳細進度編輯欄 -->
+          <div>
+            <label for="input-notes" class="block text-xs font-semibold text-slate-500 mb-1.5">詳細進度內容</label>
+            <textarea id="input-notes" rows="5" placeholder="記錄今日施作區域、完成進度、出工人數、材料進場或現場異常狀況..." class="auto-expand w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-[#EA580C] focus:bg-white transition"></textarea>
+          </div>
+
+          <!-- 一鍵複製今日進度文字 -->
+          <button id="btn-copy-report" type="button" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+            <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span>複製今日進度文字（貼上 LINE 回報）</span>
+          </button>
+        </div>
+
+        <!-- 現場照片上傳與預覽卡片 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-[#EA580C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              現場照片
+            </h2>
+            <span id="photo-count-badge" class="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">0 張</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="cursor-pointer bg-[#EA580C] hover:bg-orange-700 active:scale-95 text-white rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-bold text-sm shadow-sm transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>現場拍照</span>
+              <input id="input-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+
+            <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 border border-slate-300 rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-bold text-sm transition">
+              <svg class="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>從相簿多選</span>
+              <input id="input-gallery" type="file" accept="image/*" multiple class="hidden" />
+            </label>
+          </div>
+
+          <div id="photo-processing-indicator" class="hidden text-center py-3 bg-orange-50 text-[#EA580C] rounded-xl text-xs font-semibold animate-pulse">
+            正在自動壓縮並儲存照片，請稍候...
+          </div>
+
+          <div id="photo-grid" class="grid grid-cols-2 gap-3"></div>
+
+          <div id="photo-empty-state" class="py-6 text-center border-2 border-dashed border-slate-200 rounded-xl text-slate-400">
+            <svg class="w-8 h-8 mx-auto mb-1.5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <p class="text-xs font-medium">本日此工地尚無現場照片</p>
+            <p class="text-[11px] mt-0.5 text-slate-400">上傳時自動壓縮（1280px）節省手機空間</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <!-- 分頁 2：歷史紀錄 (History)                          -->
+      <!-- ================================================== -->
+      <section id="tab-history" class="hidden space-y-3.5">
+        <!-- 篩選與搜尋卡片 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2.5">
+          <!-- 工地篩選器 -->
+          <div class="flex items-center gap-2">
+            <label for="select-history-site" class="text-xs font-bold text-slate-600 shrink-0">篩選工地：</label>
+            <select id="select-history-site" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#EA580C]">
+              <option value="ALL">全部工地</option>
+            </select>
+          </div>
+          <!-- 關鍵字搜尋 -->
+          <div class="relative">
+            <svg class="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="input-history-search" type="search" placeholder="搜尋工地名稱、地點、標題、進度或照片圖說..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:bg-white transition" />
+          </div>
+        </div>
+
+        <div id="history-list" class="space-y-3"></div>
+
+        <div id="history-empty-state" class="hidden bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400">
+          <svg class="w-12 h-12 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <p class="text-sm font-bold text-slate-500">找不到符合條件的紀錄</p>
+          <p class="text-xs mt-1">請切換至「今日紀錄」開始撰寫工地進度</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <!-- 分頁 3：備份與日報 (Backup & Print)                 -->
+      <!-- ================================================== -->
+      <section id="tab-backup" class="hidden space-y-4">
+        <!-- 統計卡片 -->
+        <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-md">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+              </svg>
+              本機資料庫統計 (IndexedDB)
+            </h2>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">離線保存</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-800/80 rounded-xl p-2.5">
+              <div id="stat-sites" class="text-xl font-bold text-orange-400">1</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">管理工地數</div>
+            </div>
+            <div class="bg-slate-800/80 rounded-xl p-2.5">
+              <div id="stat-logs" class="text-xl font-bold text-white">0</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">紀錄總筆數</div>
+            </div>
+            <div class="bg-slate-800/80 rounded-xl p-2.5">
+              <div id="stat-photos" class="text-xl font-bold text-emerald-400">0</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">照片總張數</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 產出施工日報（列印／PDF） -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-[#EA580C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+              </svg>
+              產出施工日報（列印／另存 PDF）
+            </h3>
+            <p class="text-xs text-slate-500 mt-1">自動排版工地名稱、地點、日期、天氣、進度與雙欄照片（含圖說）。</p>
+          </div>
+          <div class="grid grid-cols-1 gap-2.5">
+            <button id="btn-print-single-day" type="button" class="w-full py-3 px-4 rounded-xl bg-[#EA580C] hover:bg-orange-700 active:scale-[0.99] text-white font-bold text-sm transition">
+              列印「當日單一工地」(<span id="lbl-print-single"></span>)
+            </button>
+            <button id="btn-print-all-sites-day" type="button" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 active:scale-[0.99] text-white font-bold text-sm transition">
+              列印「當日全部工地」(<span id="lbl-print-day-all"></span>)
+            </button>
+            <button id="btn-print-site-all" type="button" class="w-full py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-300 font-bold text-sm transition">
+              列印「目前工地全部紀錄」(<span id="lbl-print-site-all"></span>)
+            </button>
+          </div>
+        </div>
+
+        <!-- JSON 備份與還原 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-[#EA580C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+              </svg>
+              完整資料備份與還原 (JSON)
+            </h3>
+            <p class="text-xs text-slate-500 mt-1">包含所有工地設定、每日地點與照片，並相容舊版單工地備份檔。</p>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5">
+            <button id="btn-export-json" type="button" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>下載完整備份檔 (.json)</span>
+            </button>
+
+            <label class="cursor-pointer w-full py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-300 font-bold text-sm flex items-center justify-center gap-2 transition">
+              <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              <span>匯入還原備份檔 (.json)</span>
+              <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== 底部三頁籤導覽列 ==================== -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 z-30 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+      <div class="grid grid-cols-3 h-16">
+        <button type="button" data-tab="daily" class="nav-btn flex flex-col items-center justify-center gap-1 text-[#EA580C] font-bold transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <span class="text-[11px]">今日紀錄</span>
+        </button>
+
+        <button type="button" data-tab="history" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 font-medium transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+          </svg>
+          <span class="text-[11px]">歷史紀錄</span>
+        </button>
+
+        <button type="button" data-tab="backup" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 font-medium transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+          </svg>
+          <span class="text-[11px]">備份與日報</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ==================== Toast 提示訊息 ==================== -->
+  <div id="toast-container" class="fixed top-28 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 -translate-y-2 w-[90%] max-w-sm">
+    <div id="toast-box" class="bg-slate-900 text-white text-sm font-semibold px-4 py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 text-center border border-slate-700">
+      <span id="toast-message"></span>
+    </div>
+  </div>
+
+  <!-- ==================== 工地管理彈窗（新增／編輯／刪除） ==================== -->
+  <div id="site-manager-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="text-base font-bold">管理工地／案場</h3>
+        <button id="btn-close-site-manager" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 flex-1">
+        <!-- 新增／編輯表單 -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 id="site-form-title" class="text-xs font-bold text-[#EA580C]">＋ 新增工地</h4>
+            <button id="btn-reset-site-form" type="button" class="hidden text-xs text-slate-500 underline">取消編輯</button>
+          </div>
+          <input type="hidden" id="input-site-id" value="" />
+          <div>
+            <label for="input-site-name" class="block text-xs font-semibold text-slate-600 mb-1">工地名稱 *</label>
+            <input id="input-site-name" type="text" maxlength="30" placeholder="例如：金門修繕工程、中正區案場" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#EA580C]" />
+          </div>
+          <div>
+            <label for="input-site-default-loc" class="block text-xs font-semibold text-slate-600 mb-1">預設地點／地址（選填，可一鍵帶入）</label>
+            <input id="input-site-default-loc" type="text" maxlength="80" placeholder="例如：金城鎮民生路XX號" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#EA580C]" />
+          </div>
+          <button id="btn-save-site" type="button" class="w-full py-2.5 rounded-xl bg-[#EA580C] hover:bg-orange-700 text-white font-bold text-sm shadow-sm transition">
+            儲存工地
+          </button>
+        </div>
+
+        <!-- 現有工地清單 -->
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-slate-500 px-1">現有工地清單</h4>
+          <div id="site-manager-list" class="space-y-2">
+            <!-- 由 JS 動態產生 -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 通用確認彈窗 ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-900">確認操作</h3>
+      <p id="confirm-desc" class="text-sm text-slate-600 leading-relaxed"></p>
+      <div id="confirm-actions" class="flex flex-col gap-2 pt-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 全螢幕照片 Lightbox ==================== -->
+  <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/95 flex flex-col justify-between">
+    <div class="flex items-center justify-between p-4 text-white bg-gradient-to-b from-black/70 to-transparent">
+      <div class="text-sm font-semibold">
+        <span id="lightbox-counter">1 / 1</span>
+        <span id="lightbox-time" class="text-xs text-slate-300 ml-2"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <a id="lightbox-download" href="#" download="site-photo.jpg" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          下載
+        </a>
+        <button id="btn-close-lightbox" type="button" class="p-2 rounded-lg bg-white/15 hover:bg-white/25 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="relative flex-1 flex items-center justify-center overflow-hidden px-2">
+      <button id="btn-lightbox-prev" type="button" class="absolute left-2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/80 transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+      <img id="lightbox-img" src="" alt="現場照片大圖" class="max-h-[75vh] max-w-full object-contain rounded-lg select-none" />
+      <button id="btn-lightbox-next" type="button" class="absolute right-2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/80 transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="p-4 text-center text-white bg-gradient-to-t from-black/80 to-transparent">
+      <p id="lightbox-caption" class="text-sm font-medium text-slate-100 min-h-[1.25rem]"></p>
+    </div>
+  </div>
+
+  <!-- ==================== 可列印施工日報預覽視窗 ==================== -->
+  <div id="print-preview-modal" class="hidden fixed inset-0 z-50 bg-slate-100 overflow-y-auto">
+    <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-3 flex items-center justify-between shadow-md">
+      <button id="btn-close-print" type="button" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold">關閉預覽</button>
+      <span class="text-sm font-bold">施工日報列印預覽</span>
+      <button id="btn-do-print" type="button" class="px-4 py-1.5 rounded-lg bg-[#EA580C] hover:bg-orange-700 text-sm font-bold shadow-sm">列印 / 存 PDF</button>
+    </div>
+    <div id="print-content" class="max-w-3xl mx-auto bg-white p-6 sm:p-10 my-4 shadow-sm text-slate-900"></div>
+  </div>
+
+  <!-- ==================== 核心邏輯 ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ============================================================
+         1. 工具函式
+         ============================================================ */
+      const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+      const DEFAULT_SITE_ID = 'site_default';
+
+      function getTodayStr() {
+        return formatDateStr(new Date());
+      }
+
+      function formatDateStr(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function parseDateStr(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function formatDisplayDate(dateStr) {
+        const d = parseDateStr(dateStr);
+        return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 (${WEEKDAYS[d.getDay()]})`;
+      }
+
+      function addDays(dateStr, delta) {
+        const d = parseDateStr(dateStr);
+        d.setDate(d.getDate() + delta);
+        return formatDateStr(d);
+      }
+
+      function formatTimeNow() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+
+      function generateId(prefix = 'id') {
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      function makeLogKey(siteId, dateStr) {
+        return `${siteId}__${dateStr}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function copyToClipboard(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, 99999);
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (e) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+      }
+
+      let toastTimer = null;
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const box = document.getElementById('toast-box');
+        document.getElementById('toast-message').textContent = msg;
+
+        box.className = 'text-sm font-semibold px-4 py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 text-center border ';
+        if (type === 'success') box.className += 'bg-emerald-700 text-white border-emerald-600';
+        else if (type === 'error') box.className += 'bg-red-600 text-white border-red-500';
+        else box.className += 'bg-slate-900 text-white border-slate-700';
+
+        container.classList.remove('opacity-0', '-translate-y-2');
+        container.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          container.classList.remove('opacity-100', 'translate-y-0');
+          container.classList.add('opacity-0', '-translate-y-2');
+        }, 2500);
+      }
+
+      /* ============================================================
+         2. IndexedDB v2（支援多工地與舊版自動遷移）
+         ============================================================ */
+      const DB_NAME = 'SiteProgressLogDB';
+      const DB_VERSION = 2;
+      let db = null;
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains('sites')) {
+              database.createObjectStore('sites', { keyPath: 'id' });
+            }
+            if (!database.objectStoreNames.contains('site_logs')) {
+              database.createObjectStore('site_logs', { keyPath: 'id' });
+            }
+            if (!database.objectStoreNames.contains('meta')) {
+              database.createObjectStore('meta', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = (e) => {
+            db = e.target.result;
+            resolve(db);
+          };
+          req.onerror = (e) => reject(e.target.error);
+        });
+      }
+
+      function dbGet(store, key) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readonly');
+          const req = tx.objectStore(store).get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbPut(store, value) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readwrite');
+          const req = tx.objectStore(store).put(value);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbDelete(store, key) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readwrite');
+          const req = tx.objectStore(store).delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbGetAll(store) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readonly');
+          const req = tx.objectStore(store).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbClear(store) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readwrite');
+          const req = tx.objectStore(store).clear();
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      /* ============================================================
+         3. 應用程式狀態
+         ============================================================ */
+      const state = {
+        sites: [], // [{ id, name, defaultLocation, createdAt }]
+        activeSiteId: DEFAULT_SITE_ID,
+        currentTab: 'daily',
+        selectedDate: getTodayStr(),
+        calendarYear: new Date().getFullYear(),
+        calendarMonth: new Date().getMonth(),
+        calendarOpen: false,
+        allLogsMap: {}, // { 'siteId__YYYY-MM-DD': logObj }
+        currentLog: null,
+        lightboxIndex: 0,
+      };
+
+      function getSiteById(siteId) {
+        return state.sites.find((s) => s.id === siteId) || state.sites[0] || { id: DEFAULT_SITE_ID, name: '預設工地', defaultLocation: '' };
+      }
+
+      function getActiveSite() {
+        return getSiteById(state.activeSiteId);
+      }
+
+      function createEmptyLog(siteId, dateStr) {
+        return {
+          id: makeLogKey(siteId, dateStr),
+          siteId,
+          date: dateStr,
+          location: '',
+          weather: '',
+          title: '',
+          notes: '',
+          photos: [],
+          updatedAt: Date.now(),
+        };
+      }
+
+      function isLogNonEmpty(log) {
+        if (!log) return false;
+        return Boolean(
+          (log.location && log.location.trim()) ||
+          (log.title && log.title.trim()) ||
+          (log.notes && log.notes.trim()) ||
+          (log.weather && log.weather.trim()) ||
+          (log.photos && log.photos.length > 0)
+        );
+      }
+
+      /* ============================================================
+         4. 圖片壓縮（Canvas 1280px, JPEG 0.78）
+         ============================================================ */
+      function compressImageFile(file, maxSide = 1280, quality = 0.78) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              let { width, height } = img;
+              if (width > maxSide || height > maxSide) {
+                if (width >= height) {
+                  height = Math.round((height * maxSide) / width);
+                  width = maxSide;
+                } else {
+                  width = Math.round((width * maxSide) / height);
+                  height = maxSide;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, width, height);
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.onerror = () => reject(new Error('圖片讀取失敗'));
+            img.src = e.target.result;
+          };
+          reader.onerror = () => reject(new Error('檔案讀取失敗'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      /* ============================================================
+         5. 自動儲存機制
+         ============================================================ */
+      let saveTimer = null;
+
+      function setSaveStatus(status) {
+        const badge = document.getElementById('save-status-badge');
+        if (status === 'saving') {
+          badge.textContent = '儲存中...';
+          badge.className = 'shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-orange-50 text-[#EA580C] border border-orange-200 transition';
+        } else {
+          badge.textContent = '已自動儲存';
+          badge.className = 'shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 transition';
+        }
+      }
+
+      async function saveCurrentLogImmediate() {
+        if (!state.currentLog) return;
+        state.currentLog.updatedAt = Date.now();
+        const key = state.currentLog.id;
+        try {
+          if (isLogNonEmpty(state.currentLog)) {
+            await dbPut('site_logs', state.currentLog);
+            state.allLogsMap[key] = JSON.parse(JSON.stringify(state.currentLog));
+          } else {
+            await dbDelete('site_logs', key);
+            delete state.allLogsMap[key];
+          }
+          setSaveStatus('saved');
+          renderSiteSwitcher();
+          if (state.calendarOpen) renderCalendar();
+        } catch (err) {
+          console.error('儲存失敗:', err);
+          showToast('儲存失敗，請檢查瀏覽器空間', 'error');
+        }
+      }
+
+      function scheduleAutoSave() {
+        setSaveStatus('saving');
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          saveCurrentLogImmediate();
+        }, 350);
+      }
+
+      /* ============================================================
+         6. 頂部工地切換列與切換邏輯
+         ============================================================ */
+      function renderSiteSwitcher() {
+        const container = document.getElementById('site-switcher-list');
+        container.innerHTML = '';
+
+        state.sites.forEach((site) => {
+          const isActive = site.id === state.activeSiteId;
+          const logForDate = state.allLogsMap[makeLogKey(site.id, state.selectedDate)];
+          const hasDataToday = isLogNonEmpty(logForDate);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition active:scale-95 ' +
+            (isActive
+              ? 'bg-[#EA580C] text-white shadow-sm'
+              : 'bg-slate-700/70 text-slate-300 hover:bg-slate-700');
+
+          const dotHtml = hasDataToday
+            ? `<span class="w-2 h-2 rounded-full ${isActive ? 'bg-white' : 'bg-orange-400'} shrink-0" title="本日已有紀錄"></span>`
+            : '';
+
+          btn.innerHTML = `${dotHtml}<span>${escapeHtml(site.name)}</span>`;
+          btn.addEventListener('click', () => {
+            if (state.activeSiteId !== site.id) {
+              selectSite(site.id);
+            }
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      async function selectSite(siteId) {
+        state.activeSiteId = siteId;
+        await dbPut('meta', { key: 'activeSiteId', value: siteId });
+        loadCurrentLog();
+        renderSiteSwitcher();
+        renderDailyView();
+        if (state.calendarOpen) renderCalendar();
+        if (state.currentTab === 'backup') renderBackupStats();
+      }
+
+      function selectDate(dateStr) {
+        state.selectedDate = dateStr;
+        const d = parseDateStr(dateStr);
+        state.calendarYear = d.getFullYear();
+        state.calendarMonth = d.getMonth();
+        loadCurrentLog();
+        renderSiteSwitcher();
+        renderDailyView();
+        if (state.calendarOpen) renderCalendar();
+      }
+
+      function loadCurrentLog() {
+        const key = makeLogKey(state.activeSiteId, state.selectedDate);
+        const existing = state.allLogsMap[key];
+        state.currentLog = existing
+          ? JSON.parse(JSON.stringify(existing))
+          : createEmptyLog(state.activeSiteId, state.selectedDate);
+      }
+
+      /* ============================================================
+         7. 每日紀錄畫面與快捷地點標籤渲染
+         ============================================================ */
+      function autoExpandTextarea(el) {
+        el.style.height = 'auto';
+        el.style.height = Math.max(120, el.scrollHeight) + 'px';
+      }
+
+      function renderLocationQuickChips() {
+        const container = document.getElementById('location-quick-chips');
+        container.innerHTML = '';
+        const site = getActiveSite();
+
+        // 1. 帶入工地預設地址
+        if (site.defaultLocation && site.defaultLocation.trim()) {
+          const defBtn = document.createElement('button');
+          defBtn.type = 'button';
+          defBtn.className = 'text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#EA580C]/10 text-[#EA580C] border border-[#EA580C]/30 hover:bg-[#EA580C]/20 active:scale-95 transition flex items-center gap-1';
+          defBtn.innerHTML = `<span>📌 預設：${escapeHtml(site.defaultLocation)}</span>`;
+          defBtn.addEventListener('click', () => {
+            const locInput = document.getElementById('input-location');
+            locInput.value = site.defaultLocation;
+            state.currentLog.location = site.defaultLocation;
+            scheduleAutoSave();
+          });
+          container.appendChild(defBtn);
+        }
+
+        // 2. 最近輸入過的地點（取該工地最近 4 個不重複地點）
+        const recentLocs = [];
+        const logsOfSite = Object.values(state.allLogsMap)
+          .filter((l) => l.siteId === state.activeSiteId && l.location && l.location.trim())
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        for (const l of logsOfSite) {
+          const loc = l.location.trim();
+          if (loc !== (site.defaultLocation || '').trim() && !recentLocs.includes(loc)) {
+            recentLocs.push(loc);
+            if (recentLocs.length >= 4) break;
+          }
+        }
+
+        recentLocs.forEach((loc) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 hover:border-orange-300 hover:text-[#EA580C] active:scale-95 transition';
+          btn.textContent = loc;
+          btn.addEventListener('click', () => {
+            const locInput = document.getElementById('input-location');
+            locInput.value = loc;
+            state.currentLog.location = loc;
+            scheduleAutoSave();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderDailyView() {
+        const log = state.currentLog;
+        const site = getActiveSite();
+
+        document.getElementById('active-site-heading').textContent = site.name;
+        document.getElementById('current-date-label').textContent = formatDisplayDate(state.selectedDate);
+        const isToday = state.selectedDate === getTodayStr();
+        document.getElementById('current-date-sub').textContent = isToday
+          ? '今天 • 點擊切換月曆'
+          : (state.calendarOpen ? '點擊收合月曆' : '點擊展開月曆');
+
+        // 地點欄位與快捷標籤
+        document.getElementById('input-location').value = log.location || '';
+        renderLocationQuickChips();
+
+        // 天氣按鈕
+        document.querySelectorAll('.weather-btn').forEach((btn) => {
+          const w = btn.dataset.weather;
+          if (log.weather === w) {
+            btn.className = 'weather-btn py-2 px-1 rounded-xl border-2 border-[#EA580C] bg-orange-50 text-[#EA580C] text-xs font-bold flex flex-col items-center gap-1 transition shadow-xs';
+          } else {
+            btn.className = 'weather-btn py-2 px-1 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-600 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95';
+          }
+        });
+
+        // 標題與內文
+        document.getElementById('input-title').value = log.title || '';
+        const notesEl = document.getElementById('input-notes');
+        notesEl.value = log.notes || '';
+        autoExpandTextarea(notesEl);
+        setSaveStatus('saved');
+
+        renderPhotoGrid();
+      }
+
+      function renderCalendar() {
+        const year = state.calendarYear;
+        const month = state.calendarMonth;
+        document.getElementById('calendar-month-title').textContent = `${year}年 ${month + 1}月`;
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const todayStr = getTodayStr();
+
+        const grid = document.getElementById('calendar-grid');
+        grid.innerHTML = '';
+
+        for (let i = 0; i < firstDay; i++) {
+          grid.appendChild(document.createElement('div'));
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const log = state.allLogsMap[makeLogKey(state.activeSiteId, dateStr)];
+          const hasText = log && ((log.location && log.location.trim()) || (log.title && log.title.trim()) || (log.notes && log.notes.trim()));
+          const hasPhoto = log && log.photos && log.photos.length > 0;
+          const isSelected = dateStr === state.selectedDate;
+          const isToday = dateStr === todayStr;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'relative flex flex-col items-center justify-center py-1.5 rounded-xl text-sm font-semibold transition active:scale-95 ';
+
+          if (isSelected) btn.className += 'bg-slate-900 text-white shadow-sm';
+          else if (isToday) btn.className += 'bg-orange-100 text-[#EA580C] border border-orange-300';
+          else btn.className += 'text-slate-700 hover:bg-slate-100';
+
+          let markersHtml = '<div class="flex items-center justify-center gap-0.5 h-2.5 mt-0.5">';
+          if (hasText) {
+            markersHtml += `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-orange-400' : 'bg-[#EA580C]'}"></span>`;
+          }
+          if (hasPhoto) {
+            markersHtml += `<svg class="w-2.5 h-2.5 ${isSelected ? 'text-blue-300' : 'text-blue-600'}" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 5a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1.586a1 1 0 01-.707-.293l-1.121-1.121A2 2 0 0011.172 3H8.828a2 2 0 00-1.414.586L6.293 4.707A1 1 0 015.586 5H4zm6 9a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg>`;
+          }
+          markersHtml += '</div>';
+
+          btn.innerHTML = `<span>${day}</span>${markersHtml}`;
+          btn.addEventListener('click', () => selectDate(dateStr));
+          grid.appendChild(btn);
+        }
+      }
+
+      /* ============================================================
+         8. 照片網格與 Lightbox
+         ============================================================ */
+      function renderPhotoGrid() {
+        const photos = state.currentLog.photos || [];
+        const grid = document.getElementById('photo-grid');
+        const emptyState = document.getElementById('photo-empty-state');
+        document.getElementById('photo-count-badge').textContent = `${photos.length} 張`;
+        grid.innerHTML = '';
+
+        if (photos.length === 0) {
+          emptyState.classList.remove('hidden');
+          grid.classList.add('hidden');
+          return;
+        }
+        emptyState.classList.add('hidden');
+        grid.classList.remove('hidden');
+
+        photos.forEach((photo, idx) => {
+          const card = document.createElement('div');
+          card.className = 'bg-slate-50 rounded-xl border border-slate-200 overflow-hidden flex flex-col';
+          card.innerHTML = `
+            <div class="relative aspect-square bg-slate-200 overflow-hidden cursor-pointer" data-open-lightbox="${idx}">
+              <img src="${photo.dataUrl}" alt="現場照片" class="w-full h-full object-cover" loading="lazy" />
+              <span class="absolute bottom-1.5 left-1.5 bg-black/65 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md">${escapeHtml(photo.time || '')}</span>
+              <button type="button" data-delete-photo="${photo.id}" aria-label="刪除照片" class="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/65 hover:bg-red-600 text-white flex items-center justify-center transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div class="p-2">
+              <input type="text" data-caption-id="${photo.id}" value="${escapeHtml(photo.caption || '')}" placeholder="輸入照片圖說..." class="w-full text-xs bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#EA580C]" />
+            </div>
+          `;
+
+          card.querySelector('[data-open-lightbox]').addEventListener('click', (e) => {
+            if (e.target.closest('[data-delete-photo]')) return;
+            openLightbox(idx);
+          });
+
+          card.querySelector('[data-delete-photo]').addEventListener('click', (e) => {
+            e.stopPropagation();
+            openConfirmModal({
+              title: '刪除現場照片',
+              desc: '確定要刪除這張照片嗎？刪除後無法復原。',
+              actions: [
+                {
+                  label: '確定刪除',
+                  className: 'w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-sm hover:bg-red-700',
+                  onClick: async () => {
+                    state.currentLog.photos = state.currentLog.photos.filter((p) => p.id !== photo.id);
+                    renderPhotoGrid();
+                    await saveCurrentLogImmediate();
+                    showToast('照片已刪除');
+                  }
+                },
+                {
+                  label: '取消',
+                  className: 'w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200',
+                  onClick: () => {}
+                }
+              ]
+            });
+          });
+
+          card.querySelector('[data-caption-id]').addEventListener('input', (e) => {
+            const target = state.currentLog.photos.find((p) => p.id === photo.id);
+            if (target) {
+              target.caption = e.target.value;
+              scheduleAutoSave();
+            }
+          });
+
+          grid.appendChild(card);
+        });
+      }
+
+      function openLightbox(index) {
+        const photos = state.currentLog.photos || [];
+        if (photos.length === 0) return;
+        state.lightboxIndex = index;
+        updateLightboxUI();
+        document.getElementById('lightbox-modal').classList.remove('hidden');
+      }
+
+      function updateLightboxUI() {
+        const photos = state.currentLog.photos || [];
+        const photo = photos[state.lightboxIndex];
+        if (!photo) return;
+        const site = getActiveSite();
+
+        document.getElementById('lightbox-img').src = photo.dataUrl;
+        document.getElementById('lightbox-counter').textContent = `${state.lightboxIndex + 1} / ${photos.length}`;
+        document.getElementById('lightbox-time').textContent = photo.time ? `拍攝時間 ${photo.time}` : '';
+        document.getElementById('lightbox-caption').textContent = photo.caption || '（無圖說）';
+
+        const dl = document.getElementById('lightbox-download');
+        dl.href = photo.dataUrl;
+        dl.download = `${state.selectedDate}_${site.name}_照片${state.lightboxIndex + 1}.jpg`;
+
+        document.getElementById('btn-lightbox-prev').style.visibility = photos.length > 1 ? 'visible' : 'hidden';
+        document.getElementById('btn-lightbox-next').style.visibility = photos.length > 1 ? 'visible' : 'hidden';
+      }
+
+      /* ============================================================
+         9. 工地管理彈窗邏輯（新增／編輯／刪除）
+         ============================================================ */
+      function openSiteManagerModal() {
+        resetSiteForm();
+        renderSiteManagerList();
+        document.getElementById('site-manager-modal').classList.remove('hidden');
+      }
+
+      function resetSiteForm() {
+        document.getElementById('input-site-id').value = '';
+        document.getElementById('input-site-name').value = '';
+        document.getElementById('input-site-default-loc').value = '';
+        document.getElementById('site-form-title').textContent = '＋ 新增工地';
+        document.getElementById('btn-reset-site-form').classList.add('hidden');
+      }
+
+      function renderSiteManagerList() {
+        const listEl = document.getElementById('site-manager-list');
+        listEl.innerHTML = '';
+
+        state.sites.forEach((site) => {
+          const logCount = Object.values(state.allLogsMap).filter((l) => l.siteId === site.id && isLogNonEmpty(l)).length;
+          const row = document.createElement('div');
+          row.className = 'bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(site.name)}</span>
+                <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">${logCount} 筆</span>
+              </div>
+              <div class="text-xs text-slate-500 truncate mt-0.5">${site.defaultLocation ? '📍 ' + escapeHtml(site.defaultLocation) : '未設定預設地址'}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-edit-site="${site.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">編輯</button>
+              ${state.sites.length > 1 ? `<button type="button" data-del-site="${site.id}" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold">刪除</button>` : ''}
+            </div>
+          `;
+
+          row.querySelector('[data-edit-site]').addEventListener('click', () => {
+            document.getElementById('input-site-id').value = site.id;
+            document.getElementById('input-site-name').value = site.name;
+            document.getElementById('input-site-default-loc').value = site.defaultLocation || '';
+            document.getElementById('site-form-title').textContent = '✏️ 編輯工地';
+            document.getElementById('btn-reset-site-form').classList.remove('hidden');
+            document.getElementById('input-site-name').focus();
+          });
+
+          const delBtn = row.querySelector('[data-del-site]');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => {
+              openConfirmModal({
+                title: `刪除「${site.name}」`,
+                desc: `確定要刪除此工地嗎？該工地底下的 ${logCount} 筆紀錄與照片也會一併刪除且無法復原。`,
+                actions: [
+                  {
+                    label: '確定刪除工地與紀錄',
+                    className: 'w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-sm hover:bg-red-700',
+                    onClick: async () => {
+                      await deleteSiteAndLogs(site.id);
+                    }
+                  },
+                  {
+                    label: '取消',
+                    className: 'w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200',
+                    onClick: () => {}
+                  }
+                ]
+              });
+            });
+          }
+
+          listEl.appendChild(row);
+        });
+      }
+
+      async function saveSiteFromForm() {
+        const id = document.getElementById('input-site-id').value.trim();
+        const name = document.getElementById('input-site-name').value.trim();
+        const defaultLocation = document.getElementById('input-site-default-loc').value.trim();
+
+        if (!name) {
+          showToast('請輸入工地名稱', 'error');
+          return;
+        }
+
+        if (id) {
+          const site = state.sites.find((s) => s.id === id);
+          if (site) {
+            site.name = name;
+            site.defaultLocation = defaultLocation;
+            await dbPut('sites', site);
+          }
+          showToast('工地資料已更新', 'success');
+        } else {
+          const newSite = {
+            id: generateId('site'),
+            name,
+            defaultLocation,
+            createdAt: Date.now(),
+          };
+          state.sites.push(newSite);
+          await dbPut('sites', newSite);
+          await selectSite(newSite.id);
+          showToast(`已新增工地「${name}」`, 'success');
+        }
+
+        resetSiteForm();
+        renderSiteManagerList();
+        renderSiteSwitcher();
+        renderDailyView();
+        populateHistorySiteFilter();
+      }
+
+      async function deleteSiteAndLogs(siteId) {
+        await dbDelete('sites', siteId);
+        state.sites = state.sites.filter((s) => s.id !== siteId);
+
+        const keysToDelete = Object.keys(state.allLogsMap).filter((k) => state.allLogsMap[k].siteId === siteId);
+        for (const k of keysToDelete) {
+          await dbDelete('site_logs', k);
+          delete state.allLogsMap[k];
+        }
+
+        if (state.activeSiteId === siteId) {
+          await selectSite(state.sites[0].id);
+        } else {
+          renderSiteSwitcher();
+          renderDailyView();
+        }
+        renderSiteManagerList();
+        populateHistorySiteFilter();
+        showToast('工地已刪除');
+      }
+
+      /* ============================================================
+         10. 歷史紀錄分頁（工地篩選 + 關鍵字搜尋）
+         ============================================================ */
+      function populateHistorySiteFilter() {
+        const select = document.getElementById('select-history-site');
+        const prevVal = select.value || 'ALL';
+        select.innerHTML = '<option value="ALL">全部工地</option>';
+        state.sites.forEach((s) => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.name;
+          select.appendChild(opt);
+        });
+        select.value = state.sites.some((s) => s.id === prevVal) ? prevVal : 'ALL';
+      }
+
+      function renderHistoryList() {
+        const filterSiteId = document.getElementById('select-history-site').value;
+        const keyword = document.getElementById('input-history-search').value.trim().toLowerCase();
+        const listEl = document.getElementById('history-list');
+        const emptyEl = document.getElementById('history-empty-state');
+
+        const logs = Object.values(state.allLogsMap)
+          .filter(isLogNonEmpty)
+          .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        const filtered = logs.filter((log) => {
+          if (filterSiteId !== 'ALL' && log.siteId !== filterSiteId) return false;
+          if (!keyword) return true;
+          const siteName = getSiteById(log.siteId).name.toLowerCase();
+          const inSite = siteName.includes(keyword);
+          const inLoc = (log.location || '').toLowerCase().includes(keyword);
+          const inTitle = (log.title || '').toLowerCase().includes(keyword);
+          const inNotes = (log.notes || '').toLowerCase().includes(keyword);
+          const inDate = log.date.includes(keyword);
+          const inCaptions = (log.photos || []).some((p) => (p.caption || '').toLowerCase().includes(keyword));
+          return inSite || inLoc || inTitle || inNotes || inDate || inCaptions;
+        });
+
+        listEl.innerHTML = '';
+        if (filtered.length === 0) {
+          emptyEl.classList.remove('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        filtered.forEach((log) => {
+          const site = getSiteById(log.siteId);
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'w-full text-left bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2 hover:border-orange-300 active:scale-[0.99] transition';
+
+          const locHtml = log.location
+            ? `<div class="text-xs font-semibold text-slate-700 flex items-center gap-1"><span class="text-[#EA580C]">📍</span><span class="truncate">${escapeHtml(log.location)}</span></div>`
+            : '';
+
+          let thumbsHtml = '';
+          const photos = log.photos || [];
+          if (photos.length > 0) {
+            thumbsHtml = '<div class="grid grid-cols-3 gap-2 pt-1">';
+            photos.slice(0, 3).forEach((p, idx) => {
+              const more = idx === 2 && photos.length > 3;
+              thumbsHtml += `
+                <div class="relative aspect-square rounded-lg overflow-hidden bg-slate-200">
+                  <img src="${p.dataUrl}" class="w-full h-full object-cover" loading="lazy" />
+                  ${more ? `<div class="absolute inset-0 bg-black/55 text-white font-bold text-sm flex items-center justify-center">+${photos.length - 3}</div>` : ''}
+                </div>`;
+            });
+            thumbsHtml += '</div>';
+          }
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold shrink-0">${escapeHtml(site.name)}</span>
+                <span class="text-xs font-bold text-[#EA580C] truncate">${formatDisplayDate(log.date)}</span>
+              </div>
+              ${log.weather ? `<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">${escapeHtml(log.weather)}</span>` : ''}
+            </div>
+            ${locHtml}
+            ${log.title ? `<div class="text-sm font-bold text-slate-900">${escapeHtml(log.title)}</div>` : ''}
+            ${log.notes ? `<p class="text-xs text-slate-600 line-clamp-2 leading-relaxed whitespace-pre-line">${escapeHtml(log.notes)}</p>` : ''}
+            ${thumbsHtml}
+          `;
+
+          card.addEventListener('click', async () => {
+            state.selectedDate = log.date;
+            await selectSite(log.siteId);
+            switchTab('daily');
+          });
+          listEl.appendChild(card);
+        });
+      }
+
+      /* ============================================================
+         11. 備份與日報列印
+         ============================================================ */
+      function renderBackupStats() {
+        const logs = Object.values(state.allLogsMap).filter(isLogNonEmpty);
+        let photoCount = 0;
+        logs.forEach((l) => { photoCount += (l.photos || []).length; });
+
+        document.getElementById('stat-sites').textContent = state.sites.length;
+        document.getElementById('stat-logs').textContent = logs.length;
+        document.getElementById('stat-photos').textContent = photoCount;
+
+        const site = getActiveSite();
+        document.getElementById('lbl-print-single').textContent = `${state.selectedDate} • ${site.name}`;
+        document.getElementById('lbl-print-day-all').textContent = state.selectedDate;
+        document.getElementById('lbl-print-site-all').textContent = site.name;
+      }
+
+      function exportBackupJSON() {
+        const payload = {
+          app: 'SiteProgressLog',
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          sites: state.sites,
+          logs: Object.values(state.allLogsMap).filter(isLogNonEmpty),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `多工地進度備份_${getTodayStr()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('完整備份檔已下載', 'success');
+      }
+
+      function handleImportJSONFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (!parsed || !Array.isArray(parsed.logs)) {
+              throw new Error('格式不符');
+            }
+            const siteCount = Array.isArray(parsed.sites) ? parsed.sites.length : 1;
+            openConfirmModal({
+              title: '選擇還原方式',
+              desc: `偵測到 ${siteCount} 個工地、${parsed.logs.length} 筆紀錄。請問要如何匯入？`,
+              actions: [
+                {
+                  label: '合併現有資料（保留既有工地與紀錄）',
+                  className: 'w-full py-2.5 px-3 rounded-xl bg-[#EA580C] text-white font-bold text-sm hover:bg-orange-700',
+                  onClick: () => executeImport(parsed, 'merge')
+                },
+                {
+                  label: '覆蓋全部資料（清空本機後還原）',
+                  className: 'w-full py-2.5 px-3 rounded-xl bg-red-600 text-white font-bold text-sm hover:bg-red-700',
+                  onClick: () => executeImport(parsed, 'overwrite')
+                },
+                {
+                  label: '取消',
+                  className: 'w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200',
+                  onClick: () => {}
+                }
+              ]
+            });
+          } catch (err) {
+            showToast('無法解析備份檔，請確認檔案正確', 'error');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      async function executeImport(parsed, mode) {
+        try {
+          if (mode === 'overwrite') {
+            await dbClear('sites');
+            await dbClear('site_logs');
+            state.sites = [];
+            state.allLogsMap = {};
+          }
+
+          // 處理工地（相容舊版無 sites 陣列）
+          const incomingSites = Array.isArray(parsed.sites) && parsed.sites.length > 0
+            ? parsed.sites
+            : [{ id: DEFAULT_SITE_ID, name: parsed.projectName || '預設工地', defaultLocation: '', createdAt: Date.now() }];
+
+          for (const s of incomingSites) {
+            if (!s || !s.id) continue;
+            await dbPut('sites', s);
+            const idx = state.sites.findIndex((x) => x.id === s.id);
+            if (idx >= 0) state.sites[idx] = s;
+            else state.sites.push(s);
+          }
+
+          // 處理紀錄（相容舊版無 siteId）
+          for (const raw of parsed.logs) {
+            if (!raw || !raw.date) continue;
+            const sid = raw.siteId || DEFAULT_SITE_ID;
+            const logObj = {
+              id: makeLogKey(sid, raw.date),
+              siteId: sid,
+              date: raw.date,
+              location: raw.location || '',
+              weather: raw.weather || '',
+              title: raw.title || '',
+              notes: raw.notes || '',
+              photos: Array.isArray(raw.photos) ? raw.photos : [],
+              updatedAt: raw.updatedAt || Date.now(),
+            };
+            await dbPut('site_logs', logObj);
+            state.allLogsMap[logObj.id] = logObj;
+          }
+
+          if (!state.sites.some((s) => s.id === state.activeSiteId)) {
+            state.activeSiteId = state.sites[0].id;
+          }
+          loadCurrentLog();
+          renderSiteSwitcher();
+          renderDailyView();
+          populateHistorySiteFilter();
+          renderBackupStats();
+          showToast(`已成功匯入 ${parsed.logs.length} 筆紀錄`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('匯入還原發生錯誤', 'error');
+        }
+      }
+
+      function openPrintPreview(mode) {
+        let targetLogs = [];
+        let titleText = '施工進度日報';
+        let subtitle = '';
+        const site = getActiveSite();
+
+        if (mode === 'single-day') {
+          const log = state.allLogsMap[makeLogKey(state.activeSiteId, state.selectedDate)];
+          if (!isLogNonEmpty(log)) {
+            showToast('目前日期與工地尚無紀錄可列印', 'error');
+            return;
+          }
+          targetLogs = [log];
+          titleText = site.name;
+          subtitle = `單日施工日報：${formatDisplayDate(state.selectedDate)}`;
+        } else if (mode === 'all-sites-day') {
+          targetLogs = Object.values(state.allLogsMap)
+            .filter((l) => l.date === state.selectedDate && isLogNonEmpty(l));
+          if (targetLogs.length === 0) {
+            showToast(`${state.selectedDate} 全部工地皆無紀錄`, 'error');
+            return;
+          }
+          titleText = '多工地當日進度彙整';
+          subtitle = `日期：${formatDisplayDate(state.selectedDate)}（共 ${targetLogs.length} 個工地）`;
+        } else {
+          targetLogs = Object.values(state.allLogsMap)
+            .filter((l) => l.siteId === state.activeSiteId && isLogNonEmpty(l))
+            .sort((a, b) => a.date.localeCompare(b.date));
+          if (targetLogs.length === 0) {
+            showToast(`「${site.name}」尚無紀錄可列印`, 'error');
+            return;
+          }
+          titleText = site.name;
+          subtitle = `全期施工日誌彙整（共 ${targetLogs.length} 筆）`;
+        }
+
+        let html = `
+          <div class="border-b-2 border-slate-900 pb-4 mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900">${escapeHtml(titleText)}</h1>
+              <p class="text-sm text-slate-600 mt-1">${escapeHtml(subtitle)}</p>
+            </div>
+            <div class="text-xs text-slate-500">產出日期：${getTodayStr()}</div>
+          </div>
+          <div class="space-y-6">
+        `;
+
+        targetLogs.forEach((log) => {
+          const logSite = getSiteById(log.siteId);
+          html += `
+            <article class="print-page-break border border-slate-300 rounded-xl p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold">${escapeHtml(logSite.name)}</span>
+                  <span class="text-base font-bold text-slate-900">${formatDisplayDate(log.date)}</span>
+                </div>
+                <div class="text-sm font-semibold text-slate-700">天氣：${escapeHtml(log.weather || '未填寫')}</div>
+              </div>
+              ${log.location ? `<div class="text-sm font-bold text-slate-800">📍 地點／位置：${escapeHtml(log.location)}</div>` : ''}
+              ${log.title ? `<div class="text-base font-bold text-[#EA580C]">重點工項：${escapeHtml(log.title)}</div>` : ''}
+              ${log.notes ? `<div class="text-sm text-slate-800 whitespace-pre-line leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">${escapeHtml(log.notes)}</div>` : ''}
+          `;
+
+          if (log.photos && log.photos.length > 0) {
+            html += `<div class="grid grid-cols-2 gap-3 pt-2">`;
+            log.photos.forEach((p, i) => {
+              html += `
+                <figure class="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                  <img src="${p.dataUrl}" class="w-full h-44 object-cover" />
+                  <figcaption class="p-2 text-xs text-slate-700 flex justify-between gap-2">
+                    <span class="font-medium">${escapeHtml(p.caption || `現場照片 ${i + 1}`)}</span>
+                    <span class="text-slate-400 shrink-0">${escapeHtml(p.time || '')}</span>
+                  </figcaption>
+                </figure>
+              `;
+            });
+            html += `</div>`;
+          }
+          html += `</article>`;
+        });
+
+        html += `</div>`;
+        document.getElementById('print-content').innerHTML = html;
+        document.getElementById('print-preview-modal').classList.remove('hidden');
+      }
+
+      /* ============================================================
+         12. 彈窗與分頁切換
+         ============================================================ */
+      function openConfirmModal({ title, desc, actions }) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-desc').textContent = desc;
+        const container = document.getElementById('confirm-actions');
+        container.innerHTML = '';
+        actions.forEach((act) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = act.className;
+          btn.textContent = act.label;
+          btn.addEventListener('click', () => {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            act.onClick();
+          });
+          container.appendChild(btn);
+        });
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      }
+
+      function switchTab(tabName) {
+        state.currentTab = tabName;
+        ['daily', 'history', 'backup'].forEach((t) => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+        });
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          const active = btn.dataset.tab === tabName;
+          btn.classList.toggle('text-[#EA580C]', active);
+          btn.classList.toggle('font-bold', active);
+          btn.classList.toggle('text-slate-400', !active);
+          btn.classList.toggle('font-medium', !active);
+        });
+        if (tabName === 'history') {
+          populateHistorySiteFilter();
+          renderHistoryList();
+        }
+        if (tabName === 'backup') renderBackupStats();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      /* ============================================================
+         13. 事件綁定與初始化
+         ============================================================ */
+      function bindEvents() {
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // 工地管理
+        document.getElementById('btn-manage-sites').addEventListener('click', openSiteManagerModal);
+        document.getElementById('btn-quick-add-site').addEventListener('click', () => {
+          openSiteManagerModal();
+          setTimeout(() => document.getElementById('input-site-name').focus(), 80);
+        });
+        document.getElementById('btn-close-site-manager').addEventListener('click', () => {
+          document.getElementById('site-manager-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-reset-site-form').addEventListener('click', resetSiteForm);
+        document.getElementById('btn-save-site').addEventListener('click', saveSiteFromForm);
+
+        // 日期控制
+        document.getElementById('btn-jump-today').addEventListener('click', () => {
+          selectDate(getTodayStr());
+          switchTab('daily');
+          showToast('已切換至今天');
+        });
+        document.getElementById('btn-prev-day').addEventListener('click', () => selectDate(addDays(state.selectedDate, -1)));
+        document.getElementById('btn-next-day').addEventListener('click', () => selectDate(addDays(state.selectedDate, 1)));
+        document.getElementById('btn-toggle-calendar').addEventListener('click', () => {
+          state.calendarOpen = !state.calendarOpen;
+          document.getElementById('calendar-panel').classList.toggle('hidden', !state.calendarOpen);
+          document.getElementById('calendar-chevron').classList.toggle('rotate-180', state.calendarOpen);
+          if (state.calendarOpen) renderCalendar();
+          renderDailyView();
+        });
+        document.getElementById('btn-prev-month').addEventListener('click', () => {
+          state.calendarMonth--;
+          if (state.calendarMonth < 0) { state.calendarMonth = 11; state.calendarYear--; }
+          renderCalendar();
+        });
+        document.getElementById('btn-next-month').addEventListener('click', () => {
+          state.calendarMonth++;
+          if (state.calendarMonth > 11) { state.calendarMonth = 0; state.calendarYear++; }
+          renderCalendar();
+        });
+
+        // 表單欄位自動儲存
+        document.getElementById('input-location').addEventListener('input', (e) => {
+          state.currentLog.location = e.target.value;
+          scheduleAutoSave();
+        });
+        document.querySelectorAll('.weather-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const w = btn.dataset.weather;
+            state.currentLog.weather = state.currentLog.weather === w ? '' : w;
+            renderDailyView();
+            scheduleAutoSave();
+          });
+        });
+        document.getElementById('input-title').addEventListener('input', (e) => {
+          state.currentLog.title = e.target.value;
+          scheduleAutoSave();
+        });
+        const notesEl = document.getElementById('input-notes');
+        notesEl.addEventListener('input', (e) => {
+          state.currentLog.notes = e.target.value;
+          autoExpandTextarea(notesEl);
+          scheduleAutoSave();
+        });
+        document.querySelectorAll('.template-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tpl = btn.dataset.template;
+            const prefix = notesEl.value.trim().length > 0 ? '\n' : '';
+            notesEl.value = notesEl.value + prefix + tpl + '\n';
+            state.currentLog.notes = notesEl.value;
+            autoExpandTextarea(notesEl);
+            notesEl.focus();
+            scheduleAutoSave();
+          });
+        });
+
+        // 複製進度文字（含工地與地點）
+        document.getElementById('btn-copy-report').addEventListener('click', () => {
+          const log = state.currentLog;
+          const site = getActiveSite();
+          const lines = [
+            `【${site.name}】施工進度回報`,
+            `📅 日期：${formatDisplayDate(state.selectedDate)}`,
+          ];
+          if (log.location && log.location.trim()) lines.push(`📍 地點：${log.location.trim()}`);
+          lines.push(`🌤️ 天氣：${log.weather || '未填寫'}`);
+          if (log.title && log.title.trim()) lines.push(`📌 重點：${log.title.trim()}`);
+          if (log.notes && log.notes.trim()) lines.push(`📝 進度說明：\n${log.notes.trim()}`);
+          if (log.photos && log.photos.length > 0) lines.push(`📷 現場照片：共 ${log.photos.length} 張`);
+
+          if (copyToClipboard(lines.join('\n'))) showToast('已複製進度文字，可直接貼上 LINE！', 'success');
+          else showToast('複製失敗，請手動選取', 'error');
+        });
+
+        // 照片上傳
+        async function handlePhotoFiles(fileList) {
+          const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+          if (files.length === 0) return;
+          const indicator = document.getElementById('photo-processing-indicator');
+          indicator.classList.remove('hidden');
+
+          let added = 0;
+          for (const file of files) {
+            try {
+              const dataUrl = await compressImageFile(file, 1280, 0.78);
+              state.currentLog.photos.push({
+                id: generateId('p'),
+                dataUrl,
+                caption: '',
+                time: formatTimeNow(),
+              });
+              added++;
+            } catch (err) {
+              console.error(err);
+            }
+          }
+          indicator.classList.add('hidden');
+          if (added > 0) {
+            renderPhotoGrid();
+            await saveCurrentLogImmediate();
+            showToast(`已新增 ${added} 張現場照片`, 'success');
+          } else {
+            showToast('照片處理失敗', 'error');
+          }
+        }
+        document.getElementById('input-camera').addEventListener('change', (e) => { handlePhotoFiles(e.target.files); e.target.value = ''; });
+        document.getElementById('input-gallery').addEventListener('change', (e) => { handlePhotoFiles(e.target.files); e.target.value = ''; });
+
+        // Lightbox
+        document.getElementById('btn-close-lightbox').addEventListener('click', () => document.getElementById('lightbox-modal').classList.add('hidden'));
+        document.getElementById('btn-lightbox-prev').addEventListener('click', () => {
+          const len = state.currentLog.photos.length;
+          state.lightboxIndex = (state.lightboxIndex - 1 + len) % len;
+          updateLightboxUI();
+        });
+        document.getElementById('btn-lightbox-next').addEventListener('click', () => {
+          const len = state.currentLog.photos.length;
+          state.lightboxIndex = (state.lightboxIndex + 1) % len;
+          updateLightboxUI();
+        });
+
+        // 歷史篩選與搜尋
+        document.getElementById('select-history-site').addEventListener('change', renderHistoryList);
+        document.getElementById('input-history-search').addEventListener('input', renderHistoryList);
+
+        // 備份與列印
+        document.getElementById('btn-export-json').addEventListener('click', exportBackupJSON);
+        document.getElementById('input-import-json').addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) handleImportJSONFile(e.target.files[0]);
+          e.target.value = '';
+        });
+        document.getElementById('btn-print-single-day').addEventListener('click', () => openPrintPreview('single-day'));
+        document.getElementById('btn-print-all-sites-day').addEventListener('click', () => openPrintPreview('all-sites-day'));
+        document.getElementById('btn-print-site-all').addEventListener('click', () => openPrintPreview('site-all'));
+        document.getElementById('btn-close-print').addEventListener('click', () => document.getElementById('print-preview-modal').classList.add('hidden'));
+        document.getElementById('btn-do-print').addEventListener('click', () => window.print());
+      }
+
+      async function migrateLegacyLogsIfNeeded() {
+        if (!db.objectStoreNames.contains('logs')) return;
+        const legacyLogs = await dbGetAll('logs');
+        if (legacyLogs.length === 0) return;
+
+        for (const old of legacyLogs) {
+          if (!old || !old.date) continue;
+          const newKey = makeLogKey(DEFAULT_SITE_ID, old.date);
+          const existing = await dbGet('site_logs', newKey);
+          if (!existing) {
+            await dbPut('site_logs', {
+              id: newKey,
+              siteId: DEFAULT_SITE_ID,
+              date: old.date,
+              location: '',
+              weather: old.weather || '',
+              title: old.title || '',
+              notes: old.notes || '',
+              photos: old.photos || [],
+              updatedAt: old.updatedAt || Date.now(),
+            });
+          }
+        }
+        await dbClear('logs');
+      }
+
+      async function init() {
+        try {
+          await openDB();
+          await migrateLegacyLogsIfNeeded();
+
+          let sites = await dbGetAll('sites');
+          if (sites.length === 0) {
+            const legacyName = await dbGet('meta', 'projectName');
+            const defaultSite = {
+              id: DEFAULT_SITE_ID,
+              name: (legacyName && legacyName.value) ? legacyName.value : '預設工地',
+              defaultLocation: '',
+              createdAt: Date.now(),
+            };
+            await dbPut('sites', defaultSite);
+            sites = [defaultSite];
+          }
+          state.sites = sites.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+          const savedActive = await dbGet('meta', 'activeSiteId');
+          state.activeSiteId = (savedActive && state.sites.some((s) => s.id === savedActive.value))
+            ? savedActive.value
+            : state.sites[0].id;
+
+          const allLogs = await dbGetAll('site_logs');
+          allLogs.forEach((l) => {
+            if (l && l.id) state.allLogsMap[l.id] = l;
+          });
+
+          bindEvents();
+          loadCurrentLog();
+          renderSiteSwitcher();
+          renderDailyView();
+          populateHistorySiteFilter();
+        } catch (err) {
+          console.error('初始化失敗:', err);
+          showToast('資料庫初始化失敗', 'error');
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
